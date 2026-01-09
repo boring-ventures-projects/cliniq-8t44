@@ -1,0 +1,299 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Organization {
+  id              String            @id @default(uuid())
+  name            String
+  slug            String            @unique
+  description     String?
+  phone           String?
+  email           String?           @unique
+  address         String?
+  logoUrl         String?
+  settings        Json?
+  status          OrgStatus         @default(ACTIVE)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  appointments    Appointment[]
+  knowledgeBase   ClinicKnowledge[]
+  conversations   Conversation[]
+  doctors         Doctor[]
+  patients        Patient[]
+  services        Service[]
+  subscription    Subscription?
+  users           User[]
+  webhook_configs WebhookConfig?
+
+  @@map("organizations")
+}
+
+model User {
+  id             String        @id @default(uuid())
+  email          String        @unique
+  name           String?
+  role           UserRole      @default(CLINIC_ADMIN)
+  organizationId String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  auditLogs      AuditLog[]
+  doctorProfile  Doctor?       @relation("UserDoctorProfile")
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("users")
+}
+
+model Doctor {
+  id             String             @id @default(uuid())
+  name           String
+  email          String?            @unique
+  phone          String?
+  specialization String
+  licenseNumber  String?
+  organizationId String
+  userId         String?            @unique
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  appointments   Appointment[]
+  schedules      DoctorSchedule[]
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User?              @relation("UserDoctorProfile", fields: [userId], references: [id])
+  overrides      ScheduleOverride[]
+
+  @@map("doctors")
+}
+
+model Patient {
+  id             String         @id @default(uuid())
+  name           String
+  phone          String         @unique
+  email          String?
+  dateOfBirth    DateTime?
+  address        String?
+  internalNotes  String?
+  organizationId String
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  appointments   Appointment[]
+  conversations  Conversation[]
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("patients")
+}
+
+model Appointment {
+  id             String            @id @default(uuid())
+  scheduledAt    DateTime
+  duration       Int               @default(30)
+  status         AppointmentStatus @default(SCHEDULED)
+  notes          String?
+  source         String            @default("manual")
+  patientId      String
+  doctorId       String
+  organizationId String
+  serviceId      String?
+  conversationId String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  conversation   Conversation?     @relation(fields: [conversationId], references: [id])
+  doctor         Doctor            @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: NoAction)
+  patient        Patient           @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  service        Service?          @relation(fields: [serviceId], references: [id])
+
+  @@map("appointments")
+}
+
+model DoctorSchedule {
+  id        String  @id @default(uuid())
+  doctorId  String
+  dayOfWeek Int
+  startTime String
+  endTime   String
+  isActive  Boolean @default(true)
+  doctor    Doctor  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@unique([doctorId, dayOfWeek, startTime])
+  @@map("doctor_schedules")
+}
+
+model ScheduleOverride {
+  id        String       @id @default(uuid())
+  doctorId  String
+  date      DateTime     @db.Date
+  startTime String?
+  endTime   String?
+  type      OverrideType
+  createdAt DateTime     @default(now())
+  doctor    Doctor       @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@map("schedule_overrides")
+}
+
+model Plan {
+  id            String         @id @default(cuid())
+  name          String
+  price         Float
+  currency      String         @default("BOB")
+  billingCycle  BillingCycle   @default(MONTHLY)
+  features      Json?
+  doctorLimit   Int?
+  patientLimit  Int?
+  isActive      Boolean        @default(true)
+  subscriptions Subscription[]
+
+  @@map("plans")
+}
+
+model Subscription {
+  id                     String             @id @default(cuid())
+  organizationId         String             @unique
+  planId                 String
+  status                 SubscriptionStatus
+  currentPeriodStart     DateTime
+  currentPeriodEnd       DateTime
+  providerSubscriptionId String?            @unique
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+  organization           Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  plan                   Plan               @relation(fields: [planId], references: [id])
+
+  @@map("subscriptions")
+}
+
+model Service {
+  id                String        @id @default(uuid())
+  name              String
+  description       String?
+  price             Float
+  durationInMinutes Int
+  organizationId    String
+  appointments      Appointment[]
+  organization      Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("services")
+}
+
+model ClinicKnowledge {
+  id             String                @id @default(uuid())
+  organizationId String
+  content        String
+  embedding      Unsupported("vector")
+  source         String?
+  createdAt      DateTime              @default(now())
+  organization   Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("clinic_knowledge")
+}
+
+model Conversation {
+  id             String             @id @default(uuid())
+  patientId      String
+  organizationId String
+  status         ConversationStatus @default(OPEN)
+  startedAt      DateTime           @default(now())
+  lastMessageAt  DateTime           @updatedAt
+  appointments   Appointment[]
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  patient        Patient            @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  messages       Message[]
+
+  @@map("conversations")
+}
+
+model Message {
+  id             String       @id @default(uuid())
+  conversationId String
+  senderType     SenderType
+  content        String
+  createdAt      DateTime     @default(now())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@map("messages")
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  actorId      String
+  action       String
+  targetEntity String?
+  targetId     String?
+  details      Json?
+  createdAt    DateTime @default(now())
+  actor        User     @relation(fields: [actorId], references: [id])
+
+  @@map("audit_logs")
+}
+
+model WebhookConfig {
+  id                   String       @id @default(dbgenerated("(gen_random_uuid())::text"))
+  organization_id      String       @unique
+  chat_endpoint_url    String       @default("https://control.tecnocloud.com/webhook/fccbef54-c068-4a9b-8a56-b2492910b8d1")
+  eleven_labs_agent_id String       @default("agent_8701k603f0m9eb9ajx6y0wm5ax98") @db.VarChar(255)
+  eleven_labs_api_key  String?
+  is_active            Boolean      @default(true)
+  created_at           DateTime     @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime     @default(now()) @db.Timestamptz(6)
+  organizations        Organization @relation(fields: [organization_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "webhook_configs_organization_fkey")
+
+  @@index([is_active], map: "idx_webhook_configs_active")
+  @@index([organization_id], map: "idx_webhook_configs_organization")
+  @@map("webhook_configs")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  CLINIC_ADMIN
+  DOCTOR
+  STAFF
+}
+
+enum OrgStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum OverrideType {
+  UNAVAILABLE
+  AVAILABLE
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELED
+  PAST_DUE
+  INCOMPLETE
+}
+
+enum BillingCycle {
+  MONTHLY
+  YEARLY
+}
+
+enum ConversationStatus {
+  OPEN
+  RESOLVED
+  NEEDS_ATTENTION
+}
+
+enum SenderType {
+  USER
+  BOT
+}

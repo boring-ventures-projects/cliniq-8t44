@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git remote get-url:*)",
+      "Bash(git remote set-url:*)",
+      "Bash(git push:*)",
+      "WebSearch",
+      "Bash(npm install:*)",
+      "mcp__ide__getDiagnostics",
+      "Read(//c/Users/Benjamin/Downloads/**)",
+      "Bash(head:*)",
+      "Bash(mkdir:*)",
+      "Bash(touch:*)",
+      "Bash(npm run build:*)",
+      "Bash(npm run dev:*)",
+      "Bash(curl:*)",
+      "Bash(ping:*)",
+      "Bash(npx tsx:*)",
+      "Bash(npx prisma db pull:*)",
+      "Bash(ls:*)",
+      "Bash(npx prisma migrate dev:*)",
+      "Bash(npx prisma generate:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}
